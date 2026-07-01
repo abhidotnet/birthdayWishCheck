@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Duplicate Wish Checker",
+  "description": "Flags Facebook birthday posts you've already wished on.",
+  "version": "0.1.1",
+  "permissions": ["storage", "activeTab"],
+  "background": {
+    "service_worker": "background/service-worker.js"
+  },
+  "action": {
+    "default_title": "Duplicate Wish Checker",
+    "default_popup": "popup/popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.facebook.com/*", "https://web.facebook.com/*"],
+      "js": [
+        "content/selectors.js",
+        "content/post-detector.js",
+        "content/comment-scanner.js",
+        "content/badge-ui.js",
+        "content/content-script.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

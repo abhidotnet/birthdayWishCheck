@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Duplicate Wish Checker</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="popup">
+      <h1>Duplicate Wish Checker</h1>
+
+      <label class="toggle-row" for="enabledToggle">
+        <span>Enable on Facebook</span>
+        <input id="enabledToggle" type="checkbox" />
+      </label>
+
+      <button id="rescanButton" type="button">Rescan this page</button>
+      <p id="statusLine">Waiting for Facebook tab...</p>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>
