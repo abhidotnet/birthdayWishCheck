@@ -2,6 +2,7 @@
   const DWC = (global.DWC = global.DWC || {});
   const SELECTORS = DWC.SELECTORS;
   const utils = DWC.utils;
+  const postDetector = DWC.postDetector;
 
   function parseNameFromAriaLabel(label) {
     if (!label) return "";
@@ -19,6 +20,11 @@
   }
 
   function extractCurrentUserName() {
+    for (const node of document.querySelectorAll('[aria-label*="Comment as" i]')) {
+      const fromAria = parseNameFromAriaLabel(node.getAttribute("aria-label") || "");
+      if (fromAria) return fromAria;
+    }
+
     for (const selector of SELECTORS.currentUserNameHints) {
       const nodes = document.querySelectorAll(selector);
       for (const node of nodes) {
@@ -26,12 +32,26 @@
         const fromAria = parseNameFromAriaLabel(aria);
         if (fromAria) return fromAria;
 
-        const text = utils.normalize(node.textContent);
-        if (text && text.length > 2 && text.length < 80 && !/comment/i.test(text)) {
-          return text;
+        const placeholder = node.getAttribute("aria-placeholder") || node.getAttribute("placeholder") || "";
+        const placeholderMatch = placeholder.match(/comment as\s+(.+)$/i);
+        if (placeholderMatch) return utils.normalize(placeholderMatch[1]);
+
+        const labelledBy = node.getAttribute("aria-labelledby");
+        if (labelledBy) {
+          const labelNode = document.getElementById(labelledBy);
+          const labelText = labelNode ? labelNode.textContent : "";
+          const labelMatch = labelText.match(/comment as\s+(.+)$/i);
+          if (labelMatch) return utils.normalize(labelMatch[1]);
         }
       }
     }
+
+    for (const node of document.querySelectorAll('[aria-placeholder*="Comment as" i], [placeholder*="Comment as" i]')) {
+      const placeholder = node.getAttribute("aria-placeholder") || node.getAttribute("placeholder") || "";
+      const match = placeholder.match(/comment as\s+(.+)$/i);
+      if (match) return utils.normalize(match[1]);
+    }
+
     return "";
   }
 
@@ -70,8 +90,8 @@
     const aria = node.getAttribute("aria-label") || "";
     if (/comment by/i.test(aria)) return true;
 
-    const hasAuthor = Boolean(node.querySelector('a[role="link"][href*="facebook.com"]'));
-    const hasBody = Boolean(node.querySelector('[dir="auto"]'));
+    const hasAuthor = Boolean(node.querySelector('a[role="link"][href*="facebook.com"], a[href*="facebook.com"]'));
+    const hasBody = Boolean(node.querySelector('[dir="auto"], span, div'));
     return hasAuthor && hasBody;
   }
 
@@ -87,15 +107,10 @@
     }
 
     for (const selector of SELECTORS.commentItems) {
-      const nodes = commentRoot.querySelectorAll(selector);
-      for (const node of nodes) add(node);
+      for (const node of commentRoot.querySelectorAll(selector)) add(node);
     }
 
     commentRoot.querySelectorAll('[aria-label*="Comment by" i]').forEach(add);
-
-    commentRoot.querySelectorAll('[role="article"]').forEach((node) => {
-      if (node !== postElement) add(node);
-    });
 
     return items;
   }
@@ -119,11 +134,11 @@
     for (const selector of SELECTORS.commentText) {
       const textNode = commentNode.querySelector(selector);
       if (textNode) {
-        const value = utils.normalize(textNode.textContent);
+        const value = utils.extractNodeText(textNode);
         if (value) return value;
       }
     }
-    return utils.normalize(commentNode.textContent);
+    return utils.extractNodeText(commentNode);
   }
 
   function hasCommentSectionIndicators(commentRoot) {
@@ -131,19 +146,61 @@
     return /\d+\s+comments?/.test(text) || SELECTORS.expandCommentLabels.some((label) => text.includes(label));
   }
 
+  function debugContext(post, currentUserName) {
+    return `author="${post.postAuthor || "?"}", body="${(post.postBody || "").slice(0, 40)}", you="${currentUserName || "?"}"`;
+  }
+
+  function resolvePostHeader(post) {
+    if (!postDetector) return null;
+    return (
+      post.headerContainer ||
+      postDetector.findPostHeaderByTwoLinks(post.element) ||
+      postDetector.findPostHeaderContainer(post.element)
+    );
+  }
+
+  function hasWishContent(post, wishBody) {
+    if (wishBody && utils.isBirthdayWish(wishBody)) return true;
+    return utils.isBirthdayWish(post.element);
+  }
+
   function checkWallPostWish(post, currentUserName) {
+    if (!postDetector) return null;
+
+    const wishBody = post.postBody || postDetector.extractPostBody(post.element);
+    const header = resolvePostHeader(post);
+
+    if (header) {
+      const links = postDetector.collectProfileLinks(header);
+      if (links.length >= 2 && utils.namesMatch(links[0].name, currentUserName) && hasWishContent(post, wishBody)) {
+        return {
+          status: "already",
+          reason: "Found your timeline birthday post.",
+          commentText: wishBody
+        };
+      }
+    }
+
     const author = post.postAuthor || "";
-    const body = post.postBody || "";
+    if (author && utils.namesMatch(author, currentUserName) && hasWishContent(post, wishBody)) {
+      return {
+        status: "already",
+        reason: "Found your birthday wall post.",
+        commentText: wishBody
+      };
+    }
 
-    if (!author || !body) return null;
-    if (!utils.namesMatch(author, currentUserName)) return null;
-    if (!utils.isBirthdayWish(body)) return null;
+    const links = postDetector.collectProfileLinks(post.element);
+    const userLink = links.find((link) => utils.namesMatch(link.name, currentUserName));
+    if (userLink && hasWishContent(post, wishBody)) {
+      return {
+        status: "already",
+        reason: "Found your birthday wish on this timeline.",
+        commentText: wishBody
+      };
+    }
 
-    return {
-      status: "already",
-      reason: "Found your birthday wall post.",
-      commentText: body
-    };
+    return null;
   }
 
   DWC.commentScanner = {
@@ -167,14 +224,12 @@
         if (hasCommentSectionIndicators(commentRoot)) {
           return {
             status: "unknown",
-            reason: expandedCount > 0
-              ? "Comments appear present but could not be read."
-              : "Comments appear present but are not expanded."
+            reason: `Comments present but unreadable. ${debugContext(post, currentUserName)}`
           };
         }
         return {
           status: "notYet",
-          reason: "No wall-post wish or visible comments from you found."
+          reason: `No wish found. ${debugContext(post, currentUserName)}`
         };
       }
 
@@ -188,7 +243,10 @@
         }
       }
 
-      return { status: "notYet", reason: "No birthday-style wish from your account found." };
+      return {
+        status: "notYet",
+        reason: `No matching wish from you. ${debugContext(post, currentUserName)}`
+      };
     }
   };
 })(window);

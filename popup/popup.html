@@ -9,13 +9,19 @@
   <body>
     <main class="popup">
       <h1>Duplicate Wish Checker</h1>
+      <p class="hint">Pin this extension in Chrome’s toolbar, then click its icon to open this panel.</p>
 
       <label class="toggle-row" for="enabledToggle">
         <span>Enable on Facebook</span>
         <input id="enabledToggle" type="checkbox" />
       </label>
 
-      <button id="rescanButton" type="button">Rescan this page</button>
+      <section class="actions">
+        <h2>Actions</h2>
+        <button id="rescanButton" type="button">Rescan this page</button>
+        <p class="hint in-page-hint">On Facebook, you can also use the blue <strong>Rescan page</strong> button at the bottom-right of the page.</p>
+      </section>
+
       <p id="statusLine">Waiting for Facebook tab...</p>
     </main>
 

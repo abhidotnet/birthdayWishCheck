@@ -4,6 +4,9 @@
 
   const STYLE_ID = "dwc-badge-style";
   const BADGE_ATTR = "data-dwc-badge";
+  const RESCAN_PANEL_ID = "dwc-rescan-panel";
+  const RESCAN_BUTTON_ID = "dwc-rescan-button";
+  const RESCAN_STATUS_ID = "dwc-rescan-status";
 
   const STATUS_META = {
     already: { icon: "✅", color: "#1f8b4c", background: "#eaf8ef" },
@@ -31,6 +34,47 @@
         font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
         box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
       }
+
+      #${RESCAN_PANEL_ID} {
+        position: fixed;
+        right: 16px;
+        bottom: 16px;
+        z-index: 2147483646;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 6px;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+
+      #${RESCAN_BUTTON_ID} {
+        border: 0;
+        border-radius: 999px;
+        padding: 10px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #ffffff;
+        background: #2563eb;
+        box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+        cursor: pointer;
+      }
+
+      #${RESCAN_BUTTON_ID}:disabled {
+        opacity: 0.65;
+        cursor: wait;
+      }
+
+      #${RESCAN_STATUS_ID} {
+        max-width: 240px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        font-size: 11px;
+        line-height: 1.35;
+        color: #374151;
+        background: rgba(255, 255, 255, 0.96);
+        border: 1px solid #e5e7eb;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+      }
     `;
     document.head.appendChild(style);
   }
@@ -51,10 +95,66 @@
     return badge;
   }
 
+  function ensureRescanPanel() {
+    if (!document.body) return null;
+    ensureStyles();
+    let panel = document.getElementById(RESCAN_PANEL_ID);
+    if (panel) return panel;
+
+    panel = document.createElement("div");
+    panel.id = RESCAN_PANEL_ID;
+
+    const status = document.createElement("div");
+    status.id = RESCAN_STATUS_ID;
+    status.textContent = "Duplicate Wish Checker ready.";
+
+    const button = document.createElement("button");
+    button.id = RESCAN_BUTTON_ID;
+    button.type = "button";
+    button.textContent = "Rescan page";
+
+    panel.appendChild(status);
+    panel.appendChild(button);
+    document.body.appendChild(panel);
+    return panel;
+  }
+
   DWC.badgeUi = {
     clearBadges() {
       const badges = document.querySelectorAll(`[${BADGE_ATTR}]`);
       for (const badge of badges) badge.remove();
+    },
+    showRescanPanel(onRescan) {
+      if (!document.body) {
+        document.addEventListener("DOMContentLoaded", () => this.showRescanPanel(onRescan), { once: true });
+        return;
+      }
+
+      const panel = ensureRescanPanel();
+      if (!panel) return;
+      panel.style.display = "flex";
+
+      const button = document.getElementById(RESCAN_BUTTON_ID);
+      if (button && button.dataset.dwcBound !== "true") {
+        button.dataset.dwcBound = "true";
+        button.addEventListener("click", () => onRescan());
+      }
+    },
+    hideRescanPanel() {
+      const panel = document.getElementById(RESCAN_PANEL_ID);
+      if (panel) panel.style.display = "none";
+    },
+    setRescanStatus(text) {
+      ensureRescanPanel();
+      const status = document.getElementById(RESCAN_STATUS_ID);
+      if (status) status.textContent = text;
+    },
+    setRescanBusy(isBusy) {
+      const button = document.getElementById(RESCAN_BUTTON_ID);
+      if (button) {
+        button.disabled = Boolean(isBusy);
+        button.textContent = isBusy ? "Scanning..." : "Rescan page";
+      }
     },
     upsertBadge(postElement, status, extraText) {
       ensureStyles();

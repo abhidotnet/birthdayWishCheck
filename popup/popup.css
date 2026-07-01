@@ -6,13 +6,30 @@ body {
 }
 
 .popup {
-  width: 290px;
-  padding: 12px;
+  width: 320px;
+  padding: 14px;
 }
 
 h1 {
-  margin: 0 0 10px;
-  font-size: 15px;
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.hint {
+  margin: 0 0 12px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #6b7280;
+}
+
+.in-page-hint {
+  margin: 8px 0 0;
 }
 
 .toggle-row {
@@ -20,6 +37,12 @@ h1 {
   justify-content: space-between;
   align-items: center;
   font-size: 13px;
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.actions {
   margin-bottom: 12px;
 }
 
@@ -27,11 +50,16 @@ h1 {
   width: 100%;
   border: 0;
   border-radius: 8px;
-  padding: 8px;
-  font-size: 13px;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-weight: 600;
   background: #2563eb;
   color: white;
   cursor: pointer;
+}
+
+#rescanButton:hover {
+  background: #1d4ed8;
 }
 
 #rescanButton:disabled {
@@ -40,7 +68,10 @@ h1 {
 }
 
 #statusLine {
-  margin: 10px 0 0;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid #e5e7eb;
   font-size: 12px;
+  line-height: 1.4;
   color: #4b5563;
 }

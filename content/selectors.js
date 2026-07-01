@@ -3,9 +3,13 @@
 
   DWC.SELECTORS = {
     postContainers: [
-      'div[role="article"]',
+      '[role="article"]',
+      'article',
       'div[data-pagelet*="FeedUnit"]',
-      'div[data-pagelet*="MainFeed"]'
+      'div[data-pagelet*="MainFeed"]',
+      'div[data-pagelet*="ProfileTimeline"]',
+      'div[data-pagelet*="Timeline"]',
+      'div[data-pagelet*="Profile"]'
     ],
     commentRegionHints: [
       '[aria-label*="comment" i]',
@@ -24,8 +28,12 @@
       '[data-ad-comet-preview="message"]',
       'div[data-ad-preview="message"]',
       'div[dir="auto"]',
-      'span[dir="auto"]'
+      'span[dir="auto"]',
+      'div:has(img[src*="emoji.php"])',
+      'span:has(img[src*="emoji.php"])'
     ],
+    facebookEmojiImageSelector: 'img[src*="emoji.php"][alt]',
+    birthdayEmojiAlts: ["🎂", "🥳", "🎉", "🎈", "🥂", "💐"],
     postAuthorSkipLabels: [
       "like",
       "comment",
@@ -49,7 +57,10 @@
       '[aria-label*="Comment as" i]',
       '[aria-label*="Write a comment as" i]',
       '[aria-label*="You are commenting as" i]',
-      '[aria-label*="Your profile" i]'
+      '[aria-label*="Your profile" i]',
+      '[aria-placeholder*="Comment as" i]',
+      '[placeholder*="Comment as" i]',
+      'div[contenteditable="true"][role="textbox"]'
     ],
     expandCommentTriggers: [
       'button',
@@ -69,7 +80,7 @@
       /\bhbd\b/i,
       /\bmany\s+many\s+happy\s+returns\b/i,
       /\bbirthday\s+wishes?\b/i,
-      /🎂|🥳|🎉|🎈/
+      /🎂|🥳|🎉|🎈|🥂|💐/
     ],
     expandCommentLabels: [
       "view more comments",
@@ -77,6 +88,12 @@
       "more comments",
       "view previous comments",
       "show more"
+    ],
+    expandPostLabels: [
+      "see 3 more",
+      "see more",
+      "see more posts",
+      "view more posts"
     ],
     statusLabels: {
       already: "Already wished",
@@ -109,8 +126,44 @@
     return leftFirst && leftFirst === DWC.utils.firstName(right);
   };
 
-  DWC.utils.isBirthdayWish = function isBirthdayWish(text) {
-    return DWC.SELECTORS.wishRegexes.some((pattern) => pattern.test(text || ""));
+  DWC.utils.extractNodeText = function extractNodeText(node) {
+    if (!node) return "";
+    let text = DWC.utils.normalize(node.textContent || "");
+    const emojiParts = [];
+
+    node.querySelectorAll(DWC.SELECTORS.facebookEmojiImageSelector).forEach((img) => {
+      const alt = img.getAttribute("alt") || "";
+      if (alt) emojiParts.push(alt);
+    });
+
+    if (emojiParts.length > 0) {
+      text = DWC.utils.normalize(text + " " + emojiParts.join(" "));
+    }
+
+    return text;
+  };
+
+  DWC.utils.hasBirthdayEmojiImages = function hasBirthdayEmojiImages(node) {
+    if (!node) return false;
+    return Array.from(node.querySelectorAll(DWC.SELECTORS.facebookEmojiImageSelector)).some((img) => {
+      const alt = img.getAttribute("alt") || "";
+      return DWC.SELECTORS.birthdayEmojiAlts.includes(alt);
+    });
+  };
+
+  DWC.utils.isBirthdayWish = function isBirthdayWish(textOrNode) {
+    const text =
+      typeof textOrNode === "string" ? textOrNode : DWC.utils.extractNodeText(textOrNode);
+
+    if (DWC.SELECTORS.wishRegexes.some((pattern) => pattern.test(text || ""))) {
+      return true;
+    }
+
+    if (typeof textOrNode !== "string" && DWC.utils.hasBirthdayEmojiImages(textOrNode)) {
+      return /\bhappy\s*birthday\b/i.test(text || "") || /\bhbd\b/i.test(text || "");
+    }
+
+    return false;
   };
 
   DWC.utils.isSkippedLabel = function isSkippedLabel(text) {

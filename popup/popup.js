@@ -13,11 +13,15 @@ function formatStats(stats) {
   return `${stats.found || 0} birthday posts found, ${stats.already || 0} already wished, ${stats.notYet || 0} not wished yet, ${stats.unknown || 0} couldn't verify.`;
 }
 
-function sendToActiveTab(message) {
-  if (activeTabId == null) return Promise.resolve(null);
+function isFacebookUrl(url) {
+  return /^https:\/\/(www|web)\.facebook\.com\//i.test(url || "");
+}
+
+function sendToTab(tabId, message) {
+  if (tabId == null) return Promise.resolve(null);
 
   return new Promise((resolve) => {
-    chrome.tabs.sendMessage(activeTabId, message, (response) => {
+    chrome.tabs.sendMessage(tabId, message, (response) => {
       if (chrome.runtime.lastError) {
         resolve(null);
         return;
@@ -27,31 +31,39 @@ function sendToActiveTab(message) {
   });
 }
 
+async function findFacebookTab() {
+  const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (activeTab && activeTab.id && isFacebookUrl(activeTab.url)) {
+    return activeTab;
+  }
+
+  const tabs = await chrome.tabs.query({ currentWindow: true });
+  return tabs.find((tab) => tab.id && isFacebookUrl(tab.url)) || null;
+}
+
 async function detectActiveFacebookTab() {
-  const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-  const tab = tabs && tabs.length ? tabs[0] : null;
-  if (!tab || !tab.id || !tab.url) {
+  const tab = await findFacebookTab();
+  if (!tab || !tab.id) {
     activeTabId = null;
     return null;
   }
 
-  const isFacebook = /^https:\/\/(www|web)\.facebook\.com\//i.test(tab.url);
-  activeTabId = isFacebook ? tab.id : null;
-  return isFacebook ? tab : null;
+  activeTabId = tab.id;
+  return tab;
 }
 
 async function refreshStatus() {
   const facebookTab = await detectActiveFacebookTab();
+  rescanButton.disabled = false;
+
   if (!facebookTab) {
-    rescanButton.disabled = true;
-    setStatus("Open a Facebook tab to scan birthday posts.");
+    setStatus("Open a Facebook tab in this window, then click Rescan.");
     return;
   }
 
-  rescanButton.disabled = false;
-  const response = await sendToActiveTab({ type: "DWC_GET_STATUS" });
+  const response = await sendToTab(activeTabId, { type: "DWC_GET_STATUS" });
   if (!response || !response.ok) {
-    setStatus("Content script not ready. Refresh Facebook tab and try again.");
+    setStatus("Content script not ready. Refresh the Facebook tab and try again.");
     return;
   }
 
@@ -63,9 +75,10 @@ enabledToggle.addEventListener("change", async () => {
   const enabled = enabledToggle.checked;
   await chrome.storage.local.set({ dwcEnabled: enabled });
 
-  const response = await sendToActiveTab({ type: "DWC_SET_ENABLED", enabled });
+  const tab = await detectActiveFacebookTab();
+  const response = tab ? await sendToTab(activeTabId, { type: "DWC_SET_ENABLED", enabled }) : null;
   if (!response || !response.ok) {
-    setStatus("Updated setting. Refresh Facebook tab if needed.");
+    setStatus("Setting saved. Refresh Facebook tab if needed.");
     return;
   }
 
@@ -75,11 +88,18 @@ enabledToggle.addEventListener("change", async () => {
 
 rescanButton.addEventListener("click", async () => {
   rescanButton.disabled = true;
-  setStatus("Rescanning current Facebook page...");
+  setStatus("Rescanning...");
 
-  const response = await sendToActiveTab({ type: "DWC_RESCAN" });
+  const tab = await detectActiveFacebookTab();
+  if (!tab) {
+    setStatus("Open a Facebook tab in this window, then click Rescan.");
+    rescanButton.disabled = false;
+    return;
+  }
+
+  const response = await sendToTab(activeTabId, { type: "DWC_RESCAN" });
   if (!response || !response.ok) {
-    setStatus("Rescan failed. Ensure a Facebook tab is open.");
+    setStatus("Rescan failed. Refresh the Facebook tab and try again.");
     rescanButton.disabled = false;
     return;
   }

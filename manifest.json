@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Duplicate Wish Checker",
   "description": "Flags Facebook birthday posts you've already wished on.",
-  "version": "0.1.1",
+  "version": "0.1.8",
   "permissions": ["storage", "activeTab"],
   "background": {
     "service_worker": "background/service-worker.js"

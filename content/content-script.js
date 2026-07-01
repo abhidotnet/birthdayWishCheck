@@ -1,5 +1,7 @@
 (function contentScriptBootstrap(global) {
   const DWC = (global.DWC = global.DWC || {});
+  const SELECTORS = DWC.SELECTORS;
+  const utils = DWC.utils;
   const badgeUi = DWC.badgeUi;
   const postDetector = DWC.postDetector;
   const commentScanner = DWC.commentScanner;
@@ -18,6 +20,11 @@
     lastScanAt: null
   };
 
+  function formatStats(stats) {
+    if (!stats) return "No scan data yet.";
+    return `${stats.found || 0} found, ${stats.already || 0} wished, ${stats.notYet || 0} not yet, ${stats.unknown || 0} unverified.`;
+  }
+
   function updateStats(summary) {
     latestStats = {
       found: summary.found,
@@ -26,6 +33,7 @@
       unknown: summary.unknown,
       lastScanAt: Date.now()
     };
+    badgeUi.setRescanStatus(formatStats(latestStats));
     try {
       chrome.runtime.sendMessage({ type: "DWC_SCAN_STATS", payload: latestStats });
     } catch (error) {
@@ -39,11 +47,35 @@
     scanTimer = setTimeout(() => runScan("auto"), delayMs);
   }
 
+  async function expandHiddenPosts() {
+    let expanded = 0;
+    for (const selector of SELECTORS.expandCommentTriggers) {
+      for (const trigger of document.querySelectorAll(selector)) {
+        const triggerText = utils.lower(trigger.textContent);
+        if (!triggerText) continue;
+        const shouldExpand = SELECTORS.expandPostLabels.some((label) => triggerText.includes(label));
+        if (!shouldExpand) continue;
+        try {
+          trigger.click();
+          expanded += 1;
+        } catch (error) {
+          // Ignore blocked clicks.
+        }
+      }
+    }
+    if (expanded > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+    }
+  }
+
   async function runScan(trigger) {
     if (!enabled || scanning) return latestStats;
     scanning = true;
+    badgeUi.setRescanBusy(true);
 
     try {
+      await expandHiddenPosts();
+      badgeUi.clearBadges();
       const posts = postDetector.detectBirthdayPosts(document);
       const currentUserName = commentScanner.getCurrentUserName();
 
@@ -67,6 +99,7 @@
       updateStats(summary);
     } finally {
       scanning = false;
+      badgeUi.setRescanBusy(false);
     }
 
     return latestStats;
@@ -96,11 +129,13 @@
   function setEnabled(nextEnabled) {
     enabled = Boolean(nextEnabled);
     if (enabled) {
+      badgeUi.showRescanPanel(() => runScan("manual"));
       startObserver();
       runScan("enabled");
     } else {
       stopObserver();
       badgeUi.clearBadges();
+      badgeUi.hideRescanPanel();
     }
   }
 
@@ -134,11 +169,17 @@
     }
   });
 
+  function scheduleInitialScans() {
+    runScan("initial");
+    setTimeout(() => runScan("delayed-2s"), 2000);
+    setTimeout(() => runScan("delayed-5s"), 5000);
+  }
+
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
-      if (enabled) runScan("initial");
+      if (enabled) scheduleInitialScans();
     });
-  } else {
-    runScan("initial");
+  } else if (enabled) {
+    scheduleInitialScans();
   }
 })(window);
